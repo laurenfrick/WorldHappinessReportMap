@@ -2,7 +2,7 @@
 
 An interactive web map of World Happiness Report composite scores by country, with linked charts showing each country's score components and its trend from 2015 to 2022.
 
-**Live map:** `https://github.com/laurenfrick/WorldHappinessReport`
+**Live map:** `https://github.com/laurenfrick/WorldHappinessReportMap`
 
 * **Author:** Lauren Frick
 * **Course:** GEOG 585, Penn State Geospatial Programming and Web Map Development Graduate Certificate
