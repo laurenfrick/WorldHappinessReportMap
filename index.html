@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Happiness Report 2022</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <!-- Plotly (charts) -->
+  <script src="https://cdn.plot.ly/plotly-2.12.1.min.js"></script>
+
+  <!-- Bootstrap 2.x CSS only (navbar and grid layout); no jQuery or Bootstrap JS is needed -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/2.3.2/css/bootstrap.min.css">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container-fluid">
+        <a class="brand" href="./">World Happiness Report 2022</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="container-fluid">
+    <div class="row-fluid">
+      <div class="span5">
+        <h4>Countries by World Happiness Report Composite Score 2022</h4>
+        <div id="mapid"></div>
+        <div>
+          <table style="padding-top:15px">
+            <tr>
+              <td><img src="images/comp2022.png" alt="Map legend: composite score classes from 2.4-3 (black) to 7-7.82 (light yellow), and No Data (gray)"></td>
+              <td id="summaryLabel"></td>
+            </tr>
+          </table>
+        </div>
+      </div>
+      <div class="span7">
+        <div id="chart1"></div>
+        <div id="chart2"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Default text shown in the summary panel before a country is selected
+    var introHtml =
+      '<p>This page shows the composite <a href="https://worldhappiness.report/">World Happiness Report</a> score for each country available in 2022. Possible values range from 0 (worst possible life) to 10 (best possible life) based on data from the Gallup World Poll and other socioeconomic data. The six factors included in the composite score are levels of GDP, life expectancy, generosity, social support, freedom, and perceptions of corruption as well as the baseline "Dystopia" score.</p>' +
+      '<p>"Dystopia" is an imaginary country that has the world\'s least happy people. It is a combination of the lowest scores observed around the world for each of the six factors. It represents the worst quality of life for a comparison point.</p>' +
+      '<p>Click a country on the map to view the breakdown of its composite score and trends over time.</p>';
+
+    // CARTO API key (visible to anyone who views the page source)
+    var CARTO_API_KEY = 'cb1_5jft_1_7b4dd1dadfff662ccabbe025';
+
+    var map;
+    var WHRLayer;
+    var selection = null;
+
+    // The GeoJSON stores 0 where a country has no WHR value. Convert 0 to null so it is treated as missing.
+    function valueOrNull(v) {
+      return (v === 0 || v === undefined || v === null) ? null : v;
+    }
+
+    // Fill color for countries and legend patches based on the composite score
+    function getColor(comp) {
+      return (comp >= 2.3 && comp <= 3.0) ? '#000004' :
+             (comp > 3.0 && comp <= 4.0) ? '#3b0f6f' :
+             (comp > 4.0 && comp <= 5.0) ? '#8c2981' :
+             (comp > 5.0 && comp <= 6.0) ? '#dd4a69' :
+             (comp > 6.0 && comp <= 7.0) ? '#fe9f6d' :
+             (comp > 7.0) ? '#fcfdbf' :
+             '#d7d3d7';
+    }
+
+    // Styles for the WHR layer (unselected and selected)
+    function WHRStyle(feature) {
+      return {
+        fillColor: getColor(feature.properties.COMP22),
+        fillOpacity: 0.75,
+        color: '#343434',
+        weight: 1,
+        dashArray: '3'
+      };
+    }
+
+    function WHRSelectedStyle() {
+      return { color: '#FFFFFF', weight: 5 };
+    }
+
+    function clearCharts() {
+      Plotly.purge('chart1');
+      Plotly.purge('chart2');
+    }
+
+    function resetSelection() {
+      if (selection) {
+        WHRLayer.resetStyle(selection);
+        selection = null;
+      }
+    }
+
+    function showCountry(feature) {
+      var p = feature.properties;
+      var country = p.COUNTRY || 'No Data';
+      var comp22 = valueOrNull(p.COMP22);
+
+      var titleHtml = '<p style="font-size:18px"><b>' + country + '</b></p>';
+
+      if (comp22 === null) {
+        document.getElementById('summaryLabel').innerHTML =
+          titleHtml + '<p>No 2022 World Happiness Report data is available for this country or territory.</p>';
+        clearCharts();
+        return;
+      }
+
+      var rank = valueOrNull(p.RANK22) || 'No Data';
+      document.getElementById('summaryLabel').innerHTML =
+        titleHtml + '<b>Composite Score: </b>' + comp22 + '<br /><b>Rank: </b>' + rank + '<br />';
+
+      // Pie chart of 2022 score components
+      var pieData = [{
+        values: [p.GDP22, p.FRDM22, p.LIFEEX22, p.SCLSPT22, p.GNSY22, p.CRRPT22, p.DYST22],
+        labels: ['GDP', 'Freedom', 'Life Expectancy', 'Social Support', 'Generosity', 'Corruption', 'Dystopia'],
+        type: 'pie'
+      }];
+      Plotly.newPlot('chart2', pieData, { title: '2022 WHR Score Components' });
+
+      // Line chart of composite scores 2015-2022; missing years are left as gaps
+      var years = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022];
+      var compList = years.map(function (y) { return valueOrNull(p['COMP' + String(y).slice(2)]); });
+
+      var lineData = {
+        x: years,
+        y: compList,
+        type: 'scatter',
+        mode: 'lines+markers',
+        connectgaps: false
+      };
+      Plotly.newPlot('chart1', [lineData], { title: country + ' Composite Happiness Scores 2015 - 2022' });
+    }
+
+    function init() {
+      document.getElementById('summaryLabel').innerHTML = introHtml;
+
+      map = L.map('mapid');
+      map.setView([20, 0], 1);
+
+      // Light basemap without labels so the thematic layer stays the focus
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png?api_key=' + CARTO_API_KEY, {
+        subdomains: 'abcd',
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> | Country boundaries: <a href="https://www.naturalearthdata.com/">Natural Earth</a> | Data: <a href="https://worldhappiness.report/">World Happiness Report</a>'
+      }).addTo(map);
+
+      // Load the GeoJSON (needs a web server; fetch does not work from file://)
+      fetch('data/whr_2015_2022.geojson')
+        .then(function (response) {
+          if (!response.ok) { throw new Error('HTTP ' + response.status); }
+          return response.json();
+        })
+        .then(function (whrData) {
+          WHRLayer = L.geoJSON(whrData, {
+            style: WHRStyle,
+            onEachFeature: function (feature, layer) {
+              layer.on('click', function (e) {
+                resetSelection();
+                e.target.setStyle(WHRSelectedStyle());
+                selection = e.target;
+                e.target.bringToFront();
+                map.fitBounds(e.target.getBounds());
+                showCountry(feature);
+                L.DomEvent.stopPropagation(e); // keep the map click handler below from firing
+              });
+            }
+          }).addTo(map);
+        })
+        .catch(function (err) {
+          console.error('Could not load WHR data:', err);
+          document.getElementById('summaryLabel').innerHTML =
+            '<p>The data file could not be loaded. If you opened this page directly from disk, serve it from a web server instead (for example, <code>python -m http.server</code>).</p>';
+        });
+
+      // Clicks on the map that did not hit a feature
+      map.on('click', function () {
+        if (selection) {
+          resetSelection();
+          document.getElementById('summaryLabel').innerHTML = introHtml;
+          clearCharts();
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

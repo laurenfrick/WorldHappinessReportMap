@@ -1,0 +1,16 @@
+/* Replacement stylesheet: the original style.css was not available. */
+body {
+  padding-top: 60px;
+  padding-bottom: 40px;
+}
+
+#mapid {
+  width: 100%;
+  height: 60vh;
+  min-height: 400px;
+}
+
+#chart1,
+#chart2 {
+  width: 100%;
+}
